@@ -1,0 +1,1467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>GTPLAYER Ace — Atelier</title>
+</head>
+<body>
+<!-- ================================================================
+  GTPLAYER ACE — ATELIER CONFIGURATOR v3 (Shopify edition)
+  ─────────────────────────────────────────────────────────────────
+  Every part is configurable. One root div + two scripts, zero
+  style tags (Shopify strips them; CSS is injected at runtime).
+
+  Deploy: Custom Liquid section / alternate page template /
+  Admin-API page body — same as your sitemap workflow.
+
+  SHOPIFY ARCHITECTURE
+  ────────────────────
+  · Main product  = the chair. Variants = upholstery material
+    (auto-matched by option value, or pinned in variantMap).
+  · Paid upgrades = hidden "add-on products" (one variant each).
+    Fill their variant IDs in addonVariants and each upgrade is
+    added to cart as its own line, so pricing + inventory stay
+    in your admin. Lines are bundled by a shared _Build ID.
+  · Free choices  = line item properties on the main line.
+    They appear on the order, packing slip and fulfillment views.
+================================================================= -->
+
+<script>
+/* ================== MERCHANT CONFIG — EDIT THIS ================== */
+window.ACE_SHOPIFY = {
+  productHandle: 'ace-series-chair',
+
+  /* material key → variant ID of the main product (null = auto-match
+     variants whose option values contain the material label) */
+  variantMap: { nappa: null, pu: null, weave: null },
+
+  /* '<part>:<option>' → variant ID of a hidden add-on product.
+     Only needed for paid options you want priced by Shopify.
+     Any entry left null is still recorded on the order as a
+     property — you just won't get a separate priced line. */
+  addonVariants: {
+    'bodyColor:ivory':   null, 'bodyColor:oxblood': null, 'bodyColor:forest': null,
+    'headrest:grand':    null,
+    'motif:quilt':       null, 'motif:custom':      null,
+    'lumbar:pillow':     null,
+    'armrest:d4':        null, 'armrest:linked':    null,
+    'mech:glide':        null,
+    'base:alloy':        null, 'base:carbon':       null,
+    'casterStyle:silent':null, 'casterStyle:blade': null
+  },
+
+  basePrice: 649,
+  currencySymbol: '$',
+  afterAdd: 'cart',            /* 'cart' | 'checkout' | 'drawer' */
+  deliveryDays: [5, 9]
+};
+/* ================================================================= */
+</script>
+
+<div id="ace-root">
+
+  <!-- ============ STAGE ============ -->
+  <div id="stage">
+    <div id="watermark" aria-hidden="true">ACE</div>
+    <div id="halo" aria-hidden="true"></div>
+    <canvas id="gl" aria-label="Interactive 3D chair configurator. Drag to rotate."></canvas>
+
+    <header class="stage-head">
+      <div class="brand">
+        <div class="mark">GTPLAYER</div>
+        <div class="sub">ACE ATELIER</div>
+      </div>
+      <div class="stage-meta">
+        COACHBUILT · 2026<br>
+        <span id="build-code">BUILD —</span>
+      </div>
+    </header>
+
+    <div class="stage-copy">
+      <div class="eyebrow"><b>Atelier</b> — every part, your call</div>
+      <h1>Specified like a grand tourer.</h1>
+    </div>
+
+    <div class="hint" id="hint">Drag to rotate · Scroll on chair to zoom</div>
+
+    <!-- Atelier panel (sections rendered by script) -->
+    <aside id="panel" aria-label="Build your chair">
+      <div class="panel-head">
+        <div class="ph-left">
+          <div class="price-line">
+            <span id="compare-price" hidden></span>
+            <div id="price"><small id="cur">$</small><span id="price-n">—</span></div>
+          </div>
+          <div class="note" id="avail-line"><i class="dot ok"></i><span id="avail-text">In stock</span></div>
+        </div>
+        <button class="reserve" id="add-to-cart">Add to cart</button>
+      </div>
+      <div class="panel-scroll" id="panel-sections"></div>
+      <div class="panel-foot">
+        <button class="ghost" id="share-build">Copy build link</button>
+        <span class="foot-trust">5-yr warranty · 30-day trial</span>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ============ CRAFT ============ -->
+  <section id="craft">
+    <div class="shell">
+      <div class="rule"></div>
+      <div class="eyebrow reveal">The bench — <b>Craft</b></div>
+      <h2 class="reveal">Eleven decisions. One chair.</h2>
+      <p class="lede reveal">Hide, thread, headrest, lumbar, armrests, mechanism, running gear — each chosen part is cut, stitched and assembled to your build sheet on a single bench, then signed off under the same light you see above.</p>
+
+      <div class="spec-table">
+        <div class="spec-row reveal"><div class="k">Upholstery</div><div class="v">3 hides · 5 colours</div><div class="d">Nappa aniline, SoftTouch PU or Aero Weave — in obsidian, slate, ivory, oxblood or forest.</div></div>
+        <div class="spec-row reveal"><div class="k">Headrest</div><div class="v">3 forms + motif</div><div class="d">Magnetic pillow, grand touring wrap or compact — with shield, diamond quilt, or your own embroidered mark.</div></div>
+        <div class="spec-row reveal"><div class="k">Lumbar</div><div class="v">Spine · pillow · firm</div><div class="d">The adaptive alloy leaf, a magnetic lumbar pillow, or sculpted firm foam.</div></div>
+        <div class="spec-row reveal"><div class="k">Armrests</div><div class="v">3D · 4D · Synchro</div><div class="d">Forged posts in three architectures — including arms that recline with the backrest.</div></div>
+        <div class="spec-row reveal"><div class="k">Mechanism</div><div class="v">Fixed · Glide</div><div class="d">A planted fixed plate, or the multi-tilt glide core that rocks through 12° and locks anywhere.</div></div>
+        <div class="spec-row reveal"><div class="k">Running gear</div><div class="v">3 bases · 3 casters</div><div class="d">Forged matte, brushed alloy or gloss carbon — on nylon, silent PU or rollerblade wheels with accent rings.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ENGINEERING ============ -->
+  <section id="engineering" class="alt">
+    <div class="shell">
+      <div class="rule"></div>
+      <div class="eyebrow reveal">The chassis — <b>Engineering</b></div>
+      <h2 class="reveal">Running gear, not hardware.</h2>
+      <div class="spec-table">
+        <div class="spec-row reveal"><div class="k">Recline</div><div class="v">90° — 165°</div><div class="d">Locking at any angle; glide core rated to 100,000 cycles.</div></div>
+        <div class="spec-row reveal"><div class="k">Column</div><div class="v">Class-4 · SGS</div><div class="d">The highest gas-lift certification issued. Tested to four times its rated load.</div></div>
+        <div class="spec-row reveal"><div class="k">Foam</div><div class="v">60 kg/m³</div><div class="d">Cold-cure molded in one pour per cushion.</div></div>
+        <div class="spec-row reveal"><div class="k">Capacity</div><div class="v">150 kg / 330 lb</div><div class="d">Static and dynamic load tested per BIFMA X5.1.</div></div>
+        <div class="spec-row reveal"><div class="k">Warranty</div><div class="v">5 years</div><div class="d">Frame, column, mechanism — and the stitching.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ BUILD SHEET / CTA ============ -->
+  <section id="cta">
+    <div class="shell">
+      <div class="eyebrow reveal">Your build sheet</div>
+      <h2 class="reveal">One bench. Your build.</h2>
+      <div class="receipt reveal" id="receipt"></div>
+      <button class="cta-btn reveal" id="add-to-cart-2">Add to cart</button>
+      <div class="cta-sub reveal">Free white-glove delivery · 30-day home trial · 5-year warranty</div>
+    </div>
+  </section>
+
+  <footer>
+    <div>GTPLAYER — ACE ATELIER</div>
+    <div>MMXXVI</div>
+  </footer>
+
+  <div id="sticky-bar" aria-hidden="true">
+    <div class="sb-info">
+      <div class="sb-price"><small id="cur2">$</small><span id="price-n2">—</span></div>
+      <div class="sb-sub" id="sb-sub"></div>
+    </div>
+    <button class="reserve" id="add-to-cart-3">Add to cart</button>
+  </div>
+
+  <div id="toast" role="status"></div>
+  <div id="demo-badge" hidden>PREVIEW MODE — connect on your Shopify domain to enable live cart</div>
+</div>
+
+<!-- ============ ENGINE ============ -->
+<script type="module">
+/* ---------------------------------------------------------------
+   0. Runtime-injected stylesheet (Shopify strips style tags)
+---------------------------------------------------------------- */
+const CSS = `
+#ace-root{
+  --obsidian:#09090B; --graphite:#131316; --smoke:#1C1C21;
+  --champagne:#C9A45C; --champagne-soft:rgba(201,164,92,.32);
+  --hairline:rgba(201,164,92,.22);
+  --bone:#EDE9E0; --taupe:#8D8779;
+  --mono:ui-monospace,'SF Mono','Cascadia Code',Menlo,Consolas,monospace;
+  --display:'Italiana',Georgia,serif;
+  --body:'Manrope',-apple-system,'Segoe UI',sans-serif;
+  background:var(--obsidian); color:var(--bone);
+  font-family:var(--body); font-weight:300;
+  -webkit-font-smoothing:antialiased; margin:0; overflow-x:hidden;
+}
+#ace-root *{margin:0;padding:0;box-sizing:border-box}
+#ace-root ::selection{background:var(--champagne);color:var(--obsidian)}
+#ace-root button{font-family:inherit;cursor:pointer;background:none;border:none;color:inherit}
+#ace-root input{font-family:inherit}
+#ace-root .eyebrow{font-family:var(--mono);font-size:.65rem;letter-spacing:.34em;text-transform:uppercase;color:var(--taupe)}
+#ace-root .eyebrow b{color:var(--champagne);font-weight:400}
+
+#ace-root #stage{position:relative;height:100vh;height:100svh;min-height:680px;
+  background:radial-gradient(120% 85% at 42% 18%, #1a1a20 0%, #0d0d10 46%, #060608 100%);overflow:hidden}
+#ace-root #watermark{position:absolute;top:4vh;left:42%;transform:translateX(-50%);
+  font-family:var(--display);font-size:clamp(9rem,24vw,22rem);letter-spacing:.14em;line-height:1;
+  color:rgba(237,233,224,.045);user-select:none;pointer-events:none}
+#ace-root #halo{position:absolute;left:42%;top:46%;width:60vmin;height:60vmin;transform:translate(-50%,-50%);
+  border-radius:50%;border:1px solid var(--hairline);
+  box-shadow:0 0 120px rgba(201,164,92,.06), inset 0 0 90px rgba(201,164,92,.04);pointer-events:none}
+#ace-root #halo::after{content:'';position:absolute;inset:-13vmin;border-radius:50%;border:1px solid rgba(201,164,92,.07)}
+#ace-root #gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#ace-root #gl:active{cursor:grabbing}
+
+#ace-root .stage-head{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;
+  align-items:flex-start;padding:1.8rem 2.2rem;pointer-events:none;z-index:5}
+#ace-root .brand .mark{font-family:var(--display);font-size:1.5rem;letter-spacing:.32em;color:var(--bone)}
+#ace-root .brand .sub{margin-top:.35rem;font-family:var(--mono);font-size:.6rem;letter-spacing:.3em;color:var(--champagne)}
+#ace-root .stage-meta{text-align:right;font-family:var(--mono);font-size:.6rem;letter-spacing:.24em;color:var(--taupe);line-height:2;margin-right:clamp(0px,26vw,380px)}
+#ace-root .stage-copy{position:absolute;left:2.2rem;bottom:2.2rem;max-width:20rem;z-index:5;pointer-events:none}
+#ace-root .stage-copy h1{font-family:var(--display);font-weight:400;font-size:clamp(1.7rem,2.6vw,2.5rem);
+  line-height:1.1;letter-spacing:.02em;margin:.8rem 0 0}
+#ace-root .hint{position:absolute;left:42%;bottom:2.4rem;transform:translateX(-50%);
+  font-family:var(--mono);font-size:.56rem;letter-spacing:.3em;text-transform:uppercase;
+  color:rgba(141,135,121,.7);z-index:5;pointer-events:none;transition:opacity 1s}
+
+/* ---- atelier panel ---- */
+#ace-root #panel{position:absolute;top:1.4rem;right:1.4rem;bottom:1.4rem;width:min(370px,calc(100vw - 2.8rem));
+  display:flex;flex-direction:column;z-index:8;
+  background:rgba(13,13,16,.72);backdrop-filter:blur(24px) saturate(1.15);-webkit-backdrop-filter:blur(24px) saturate(1.15);
+  border:1px solid rgba(237,233,224,.09);border-top-color:var(--hairline);border-radius:3px}
+#ace-root .panel-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;
+  padding:1.1rem 1.3rem;border-bottom:1px solid rgba(237,233,224,.08)}
+#ace-root .price-line{display:flex;align-items:baseline;gap:.55rem}
+#ace-root #compare-price{font-family:var(--mono);font-size:.72rem;color:var(--taupe);text-decoration:line-through}
+#ace-root #price{font-family:var(--display);font-size:1.85rem;letter-spacing:.04em;line-height:1}
+#ace-root #price small{font-size:.85rem;color:var(--taupe)}
+#ace-root .note{font-family:var(--mono);font-size:.53rem;letter-spacing:.14em;color:var(--taupe);
+  margin-top:.45rem;display:flex;align-items:center;gap:.4rem}
+#ace-root .note b{color:var(--bone);font-weight:400}
+#ace-root .dot{width:.38rem;height:.38rem;border-radius:50%;display:inline-block;flex:none}
+#ace-root .dot.ok{background:#7fae7a;box-shadow:0 0 6px rgba(127,174,122,.8)}
+#ace-root .dot.out{background:#a34a4a}
+#ace-root .reserve{padding:.72rem 1.15rem;font-family:var(--mono);font-size:.6rem;letter-spacing:.26em;
+  text-transform:uppercase;color:var(--obsidian);background:var(--champagne);border-radius:1px;
+  transition:background .3s,transform .3s,opacity .3s;flex:none}
+#ace-root .reserve:hover{background:#dcbb75;transform:translateY(-1px)}
+#ace-root .reserve[disabled]{opacity:.45;cursor:not-allowed;transform:none}
+
+#ace-root .panel-scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--champagne-soft) transparent}
+#ace-root .sec{border-bottom:1px solid rgba(237,233,224,.07)}
+#ace-root .sec-head{width:100%;display:flex;align-items:baseline;gap:.9rem;padding:1.05rem 1.3rem;text-align:left;transition:background .3s}
+#ace-root .sec-head:hover{background:rgba(237,233,224,.03)}
+#ace-root .sec-idx{font-family:var(--mono);font-size:.55rem;letter-spacing:.2em;color:var(--champagne);flex:none}
+#ace-root .sec-title{font-family:var(--display);font-size:1.05rem;letter-spacing:.06em;flex:1}
+#ace-root .sec-val{font-family:var(--mono);font-size:.53rem;letter-spacing:.12em;color:var(--taupe);text-align:right;max-width:9rem;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ace-root .sec.open .sec-val{color:var(--champagne)}
+#ace-root .sec-body{display:none;padding:.2rem 1.3rem 1.3rem}
+#ace-root .sec.open .sec-body{display:block}
+#ace-root .grp{margin-top:1rem}
+#ace-root .grp:first-child{margin-top:.2rem}
+#ace-root .grp h4{font-family:var(--mono);font-weight:400;font-size:.54rem;letter-spacing:.28em;
+  text-transform:uppercase;color:var(--taupe);margin-bottom:.65rem}
+#ace-root .row{display:flex;flex-wrap:wrap;gap:.5rem}
+#ace-root .chip{font-family:var(--mono);font-size:.56rem;letter-spacing:.14em;text-transform:uppercase;
+  padding:.55rem .8rem;border:1px solid rgba(237,233,224,.14);border-radius:1px;color:var(--taupe);
+  transition:all .3s;display:flex;align-items:baseline;gap:.5rem}
+#ace-root .chip small{font-size:.5rem;letter-spacing:.08em;color:var(--taupe)}
+#ace-root .chip:hover{color:var(--bone);border-color:rgba(237,233,224,.3)}
+#ace-root .chip.active{color:var(--bone);border-color:var(--champagne);background:rgba(201,164,92,.08)}
+#ace-root .chip.active small{color:var(--champagne)}
+#ace-root .swatch{position:relative;width:2.15rem;height:2.15rem;border-radius:50%;
+  border:1px solid rgba(237,233,224,.14);transition:transform .3s cubic-bezier(.2,.8,.2,1),border-color .3s;flex:none}
+#ace-root .swatch:hover{transform:translateY(-2px)}
+#ace-root .swatch.active{border-color:var(--champagne)}
+#ace-root .swatch.active::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--champagne-soft)}
+#ace-root .emb-wrap{margin-top:.8rem}
+#ace-root .emb-wrap input{width:100%;padding:.7rem .85rem;background:rgba(237,233,224,.05);
+  border:1px solid rgba(237,233,224,.14);border-radius:1px;color:var(--bone);
+  font-family:var(--mono);font-size:.72rem;letter-spacing:.24em;text-transform:uppercase;outline:none}
+#ace-root .emb-wrap input:focus{border-color:var(--champagne)}
+#ace-root .emb-note{font-family:var(--mono);font-size:.5rem;letter-spacing:.14em;color:var(--taupe);margin-top:.45rem}
+
+#ace-root .panel-foot{display:flex;align-items:center;justify-content:space-between;gap:1rem;
+  padding:.8rem 1.3rem;border-top:1px solid rgba(237,233,224,.08)}
+#ace-root .ghost{font-family:var(--mono);font-size:.53rem;letter-spacing:.24em;text-transform:uppercase;
+  color:var(--taupe);transition:color .3s}
+#ace-root .ghost:hover{color:var(--champagne)}
+#ace-root .foot-trust{font-family:var(--mono);font-size:.5rem;letter-spacing:.16em;text-transform:uppercase;color:rgba(141,135,121,.7)}
+
+/* swatch finishes */
+#ace-root .sw-obsidian{background:radial-gradient(circle at 32% 28%, #2e2e34, #101013 68%)}
+#ace-root .sw-slate{background:radial-gradient(circle at 32% 28%, #5a5f68, #33373d 68%)}
+#ace-root .sw-ivory{background:radial-gradient(circle at 32% 28%, #e6dfcd, #b3ab97 68%)}
+#ace-root .sw-oxblood{background:radial-gradient(circle at 32% 28%, #7a3a42, #421c21 68%)}
+#ace-root .sw-forest{background:radial-gradient(circle at 32% 28%, #3d5a4a, #1c2e24 68%)}
+#ace-root .sw-gold{background:radial-gradient(circle at 32% 28%, #e8cd8f, #a37f3c 70%)}
+#ace-root .sw-crimson{background:radial-gradient(circle at 32% 28%, #b04a58, #6d1f2b 70%)}
+#ace-root .sw-glacier{background:radial-gradient(circle at 32% 28%, #cfe0ee, #7f97ab 70%)}
+#ace-root .sw-mono{background:radial-gradient(circle at 32% 28%, #34343a, #1a1a1f 70%)}
+#ace-root .sw-shadow{background:radial-gradient(circle at 32% 28%, #2b2b30, #101013 70%)}
+
+/* ---- sections below stage ---- */
+#ace-root section{padding:9rem 2.5rem}
+#ace-root section.alt{background:var(--graphite)}
+#ace-root .shell{max-width:1120px;margin:0 auto}
+#ace-root .rule{height:1px;background:linear-gradient(90deg,var(--hairline),transparent 70%);margin-bottom:3.2rem}
+#ace-root h2{font-family:var(--display);font-weight:400;font-size:clamp(2rem,3.4vw,3rem);letter-spacing:.02em;margin:1rem 0 1.2rem}
+#ace-root .lede{max-width:36rem;color:var(--taupe);font-size:.9rem;line-height:1.8}
+#ace-root .spec-table{margin-top:4rem;border-top:1px solid rgba(237,233,224,.08)}
+#ace-root .spec-row{display:grid;grid-template-columns:1fr 1.2fr 2fr;gap:2rem;padding:1.35rem 0;
+  border-bottom:1px solid rgba(237,233,224,.08);align-items:baseline}
+#ace-root .spec-row .k{font-family:var(--mono);font-size:.6rem;letter-spacing:.26em;text-transform:uppercase;color:var(--taupe)}
+#ace-root .spec-row .v{font-family:var(--display);font-size:1.4rem;letter-spacing:.03em}
+#ace-root .spec-row .d{font-size:.8rem;line-height:1.7;color:var(--taupe)}
+
+#ace-root #cta{text-align:center;padding-bottom:7rem}
+#ace-root #cta h2{font-size:clamp(2.4rem,4.5vw,3.8rem)}
+#ace-root .receipt{max-width:36rem;margin:3rem auto 2.6rem;text-align:left;border:1px solid rgba(237,233,224,.1);border-radius:2px;overflow:hidden}
+#ace-root .r-row{display:flex;align-items:baseline;gap:1rem;padding:.95rem 1.4rem;border-bottom:1px solid rgba(237,233,224,.07)}
+#ace-root .r-row:last-child{border-bottom:none}
+#ace-root .r-k{font-family:var(--mono);font-size:.54rem;letter-spacing:.22em;text-transform:uppercase;color:var(--taupe);width:8.5rem;flex:none}
+#ace-root .r-v{flex:1;font-size:.86rem;letter-spacing:.03em}
+#ace-root .r-p{font-family:var(--mono);font-size:.7rem;color:var(--taupe)}
+#ace-root .r-row.total{background:rgba(201,164,92,.06)}
+#ace-root .r-row.total .r-p{font-family:var(--display);font-size:1.3rem;color:var(--bone)}
+#ace-root .r-row.total .r-v{font-family:var(--mono);font-size:.6rem;letter-spacing:.2em;color:var(--champagne)}
+#ace-root .cta-btn{display:inline-block;padding:1rem 2.6rem;font-family:var(--mono);font-size:.66rem;letter-spacing:.32em;
+  text-transform:uppercase;color:var(--obsidian);background:var(--champagne);border:none;border-radius:1px;cursor:pointer;
+  transition:background .3s,transform .3s}
+#ace-root .cta-btn:hover{background:#dcbb75;transform:translateY(-2px)}
+#ace-root .cta-btn[disabled]{opacity:.45;cursor:not-allowed}
+#ace-root .cta-sub{margin-top:1.4rem;font-family:var(--mono);font-size:.56rem;letter-spacing:.22em;text-transform:uppercase;color:var(--taupe)}
+#ace-root footer{padding:2.5rem;display:flex;justify-content:space-between;font-family:var(--mono);font-size:.56rem;
+  letter-spacing:.24em;color:var(--taupe);border-top:1px solid rgba(237,233,224,.06)}
+
+#ace-root #sticky-bar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;align-items:center;
+  justify-content:space-between;gap:1rem;padding:.8rem 1.2rem;
+  background:rgba(11,11,13,.9);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border-top:1px solid var(--hairline);transform:translateY(110%);transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+#ace-root #sticky-bar.show{transform:none}
+#ace-root .sb-price{font-family:var(--display);font-size:1.4rem;line-height:1}
+#ace-root .sb-price small{font-size:.75rem;color:var(--taupe)}
+#ace-root .sb-sub{font-family:var(--mono);font-size:.52rem;letter-spacing:.16em;text-transform:uppercase;color:var(--taupe);margin-top:.25rem;
+  max-width:56vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ace-root #sticky-bar .reserve{flex:none}
+
+#ace-root #toast{position:fixed;left:50%;bottom:5.4rem;transform:translate(-50%,20px);z-index:70;
+  padding:.75rem 1.4rem;background:rgba(20,20,24,.95);border:1px solid var(--hairline);border-radius:2px;
+  font-family:var(--mono);font-size:.6rem;letter-spacing:.22em;text-transform:uppercase;color:var(--bone);
+  opacity:0;pointer-events:none;transition:opacity .35s,transform .35s;max-width:88vw;text-align:center}
+#ace-root #toast.show{opacity:1;transform:translate(-50%,0)}
+#ace-root #demo-badge{position:fixed;top:.8rem;left:50%;transform:translateX(-50%);z-index:70;
+  padding:.45rem 1rem;background:rgba(20,20,24,.9);border:1px solid var(--hairline);border-radius:2px;
+  font-family:var(--mono);font-size:.52rem;letter-spacing:.24em;color:var(--champagne);white-space:nowrap}
+
+#ace-root .reveal{opacity:0;transform:translateY(26px);transition:opacity 1s cubic-bezier(.2,.7,.2,1),transform 1s cubic-bezier(.2,.7,.2,1)}
+#ace-root .reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){#ace-root .reveal{opacity:1;transform:none;transition:none}}
+
+@media (max-width:900px){
+  #ace-root #stage{min-height:0;height:auto;padding-bottom:0;display:flex;flex-direction:column}
+  #ace-root #gl{position:relative;height:52svh;min-height:340px}
+  #ace-root #watermark{top:8vh;left:50%;font-size:clamp(7rem,30vw,12rem)}
+  #ace-root #halo{left:50%;top:32svh;width:70vmin;height:70vmin}
+  #ace-root .stage-head{position:absolute;padding:1.2rem 1.3rem}
+  #ace-root .stage-meta{margin-right:0}
+  #ace-root .stage-copy{display:none}
+  #ace-root .hint{left:50%;bottom:auto;top:calc(52svh - 2.2rem)}
+  #ace-root #panel{position:relative;top:auto;right:auto;bottom:auto;width:100%;
+    border-left:none;border-right:none;border-radius:0;max-height:none}
+  #ace-root .panel-scroll{max-height:none;overflow:visible}
+  #ace-root section{padding:6rem 1.4rem}
+  #ace-root .spec-row{grid-template-columns:1fr;gap:.4rem}
+}`;
+(function injectCSS(){
+  const s = document.createElement('style');
+  s.id = 'ace-css'; s.textContent = CSS;
+  document.head.appendChild(s);
+  const l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = 'https://fonts.googleapis.com/css2?family=Italiana&family=Manrope:wght@300;400;500;600&display=swap';
+  document.head.appendChild(l);
+})();
+
+import * as THREE from 'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js';
+
+/* ---------------------------------------------------------------
+   1. Micro tween engine
+---------------------------------------------------------------- */
+const tweens = new Set();
+const easeIO = t => t < .5 ? 2*t*t : 1 - Math.pow(-2*t+2, 2)/2;
+const easeO  = t => 1 - Math.pow(1 - t, 3);
+function tween(dur, onUpdate, { ease = easeIO, onDone } = {}) {
+  const tw = { t0: performance.now(), dur, onUpdate, ease, onDone };
+  tweens.add(tw); return tw;
+}
+function stepTweens(now) {
+  for (const tw of tweens) {
+    let k = (now - tw.t0) / tw.dur;
+    if (k >= 1) { tw.onUpdate(1); tweens.delete(tw); tw.onDone && tw.onDone(); }
+    else tw.onUpdate(tw.ease(Math.max(0, k)));
+  }
+}
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isDesktop = () => window.matchMedia('(min-width: 901px)').matches;
+
+/* ---------------------------------------------------------------
+   2. Renderer / scene / environment
+---------------------------------------------------------------- */
+const canvas = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(34, 1, .1, 60);
+
+function studioEnv() {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 512;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, '#3a3a42'); grad.addColorStop(.55, '#101013'); grad.addColorStop(1, '#050506');
+  g.fillStyle = grad; g.fillRect(0, 0, 1024, 512);
+  const softbox = (x, y, w, h, hue, a) => {
+    g.save(); g.filter = 'blur(26px)';
+    g.fillStyle = hue; g.globalAlpha = a;
+    g.fillRect(x, y, w, h); g.restore();
+  };
+  softbox(120, 60, 260, 130, '#ffffff', .95);
+  softbox(700, 40, 200, 90,  '#fff4e0', .7);
+  softbox(430, 300, 380, 46, '#caa45c', .5);
+  softbox(60, 330, 160, 40,  '#7d8798', .35);
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = pmrem.fromEquirectangular(tex).texture;
+  tex.dispose(); pmrem.dispose();
+  return env;
+}
+scene.environment = studioEnv();
+
+/* ---------------------------------------------------------------
+   3. Procedural PBR maps
+---------------------------------------------------------------- */
+function makeTex(size, draw, repeat = 1) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+const leatherBump = makeTex(512, (g, s) => {
+  g.fillStyle = '#808080'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 5200; i++) {
+    const x = Math.random()*s, y = Math.random()*s, r = .6 + Math.random()*2.4;
+    g.fillStyle = Math.random() > .5 ? 'rgba(255,255,255,.11)' : 'rgba(0,0,0,.13)';
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+  g.strokeStyle = 'rgba(0,0,0,.10)'; g.lineWidth = 1;
+  for (let i = 0; i < 130; i++) {
+    g.beginPath();
+    const x = Math.random()*s, y = Math.random()*s, a = Math.random()*Math.PI;
+    g.moveTo(x, y);
+    g.quadraticCurveTo(x + Math.cos(a)*22, y + Math.sin(a)*22, x + Math.cos(a)*44, y + Math.sin(a)*40);
+    g.stroke();
+  }
+}, 9);
+const puBump = makeTex(256, (g, s) => {
+  g.fillStyle = '#808080'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 3600; i++) {
+    const x = Math.random()*s, y = Math.random()*s;
+    g.fillStyle = Math.random() > .5 ? 'rgba(255,255,255,.09)' : 'rgba(0,0,0,.09)';
+    g.beginPath(); g.arc(x, y, .8 + Math.random(), 0, 7); g.fill();
+  }
+}, 14);
+const weaveBump = makeTex(256, (g, s) => {
+  g.fillStyle = '#808080'; g.fillRect(0, 0, s, s);
+  const w = 8;
+  for (let y = 0; y < s; y += w) for (let x = 0; x < s; x += w) {
+    const over = ((x + y) / w) % 2 === 0;
+    g.fillStyle = over ? 'rgba(255,255,255,.20)' : 'rgba(0,0,0,.22)';
+    g.fillRect(x + 1, y + 1, w - 2, w - 2);
+  }
+}, 26);
+const quiltBump = makeTex(256, (g, s) => {
+  g.fillStyle = '#808080'; g.fillRect(0, 0, s, s);
+  g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 5;
+  for (let i = -1; i < 5; i++) {
+    g.beginPath(); g.moveTo(i*64, 0); g.lineTo(i*64 + s, s); g.stroke();
+    g.beginPath(); g.moveTo(i*64 + s, 0); g.lineTo(i*64, s); g.stroke();
+  }
+  g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 2;
+  for (let i = -1; i < 5; i++) {
+    g.beginPath(); g.moveTo(i*64+4, 0); g.lineTo(i*64 + s+4, s); g.stroke();
+    g.beginPath(); g.moveTo(i*64 + s-4, 0); g.lineTo(i*64-4, s); g.stroke();
+  }
+}, 4);
+const carbonMap = makeTex(256, (g, s) => {
+  g.fillStyle = '#17171b'; g.fillRect(0, 0, s, s);
+  const w = 16;
+  for (let y = 0; y < s; y += w) for (let x = 0; x < s; x += w) {
+    const over = ((x + y) / w) % 2 === 0;
+    const gr = g.createLinearGradient(x, y, x + w, y + w);
+    if (over) { gr.addColorStop(0, '#3d3d46'); gr.addColorStop(1, '#191920'); }
+    else      { gr.addColorStop(0, '#101015'); gr.addColorStop(1, '#2c2c34'); }
+    g.fillStyle = gr; g.fillRect(x, y, w, w);
+  }
+}, 10);
+carbonMap.colorSpace = THREE.SRGBColorSpace;
+
+/* live embroidery texture */
+const embCanvas = document.createElement('canvas');
+embCanvas.width = 512; embCanvas.height = 128;
+const embTex = new THREE.CanvasTexture(embCanvas);
+embTex.colorSpace = THREE.SRGBColorSpace;
+function drawEmbroidery(text) {
+  const g = embCanvas.getContext('2d');
+  g.clearRect(0, 0, 512, 128);
+  if (!text) return void (embTex.needsUpdate = true);
+  g.font = '400 74px Italiana, Georgia, serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.letterSpacing = '10px';
+  // thread shadow then gold thread
+  g.fillStyle = 'rgba(0,0,0,.55)';
+  g.fillText(text.toUpperCase(), 258, 70);
+  g.fillStyle = '#d9b877';
+  g.fillText(text.toUpperCase(), 256, 66);
+  embTex.needsUpdate = true;
+}
+
+/* ---------------------------------------------------------------
+   4. Materials
+---------------------------------------------------------------- */
+const upholsteryMat = new THREE.MeshPhysicalMaterial({
+  color: 0x131316, roughness: .40, metalness: 0,
+  bumpMap: leatherBump, bumpScale: .5,
+  clearcoat: .14, clearcoatRoughness: .55,
+  sheen: .3, sheenColor: new THREE.Color(0x36322a), sheenRoughness: .7,
+  envMapIntensity: .95
+});
+const pillowMat = upholsteryMat.clone();       // separate so quilt motif can restyle it
+const stitchMat = new THREE.MeshStandardMaterial({ color: 0xC9A45C, roughness: .35, metalness: .8, envMapIntensity: 1.1 });
+const gearMat   = new THREE.MeshPhysicalMaterial({ color: 0x111114, roughness: .5, metalness: .75, envMapIntensity: 1 });
+const steelMat  = new THREE.MeshStandardMaterial({ color: 0xb9bcc2, roughness: .28, metalness: 1 });
+const rubberMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: .85, metalness: 0 });
+const spineMat  = new THREE.MeshStandardMaterial({ color: 0x9a9ca1, roughness: .42, metalness: .9 });
+const accentMat = new THREE.MeshStandardMaterial({ color: 0x111114, roughness: .35, metalness: .8, envMapIntensity: 1.1 });
+
+/* ---------------------------------------------------------------
+   5. Chair — parametric, every part swappable
+---------------------------------------------------------------- */
+function roundedRect(w, h, r) {
+  const s = new THREE.Shape();
+  const x = -w/2, y = -h/2;
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  return s;
+}
+function pad(w, h, depth, r, bevel = .022) {
+  const geo = new THREE.ExtrudeGeometry(
+    roundedRect(w - 2*bevel, h - 2*bevel, Math.max(.008, r - bevel)),
+    { depth: Math.max(.001, depth - 2*bevel), bevelEnabled: true,
+      bevelThickness: bevel, bevelSize: bevel, bevelSegments: 5,
+      curveSegments: 14, steps: 1 });
+  geo.translate(0, 0, -(depth - 2*bevel)/2);
+  geo.computeVertexNormals();
+  return geo;
+}
+function addMesh(geo, mat, parent, pos, rot) {
+  const m = new THREE.Mesh(geo, mat);
+  if (pos) m.position.set(...pos);
+  if (rot) m.rotation.set(...rot);
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+
+const chair = new THREE.Group();
+scene.add(chair);
+
+/* ---- static running gear ---- */
+const baseGroup = new THREE.Group(); baseGroup.position.y = .052; chair.add(baseGroup);
+const casterHolders = [];
+for (let i = 0; i < 5; i++) {
+  const a = i / 5 * Math.PI * 2;
+  const spoke = addMesh(pad(.36, .062, .038, .018, .012), gearMat, baseGroup,
+    [Math.cos(a)*.195, 0, Math.sin(a)*.195]);
+  spoke.rotation.order = 'YXZ';
+  spoke.rotation.set(Math.PI/2 - .06, -a + Math.PI/2, 0);
+  const cg = new THREE.Group();
+  cg.position.set(Math.cos(a)*.365, -.012, Math.sin(a)*.365);
+  cg.rotation.y = -a;
+  baseGroup.add(cg);
+  const cap = addMesh(new THREE.SphereGeometry(.026, 16, 12), gearMat, cg, [0, .028, 0]);
+  cap.scale.set(1, .8, 1);
+  const holder = new THREE.Group();
+  cg.add(holder);
+  casterHolders.push(holder);
+}
+addMesh(new THREE.CylinderGeometry(.05, .062, .09, 24), gearMat, baseGroup, [0, .045, 0]);
+addMesh(new THREE.CylinderGeometry(.021, .021, .24, 20), steelMat, chair, [0, .21, 0]);
+addMesh(new THREE.CylinderGeometry(.031, .036, .17, 20), gearMat, chair, [0, .155, 0]);
+
+function buildCasters(style) {
+  casterHolders.forEach(holder => {
+    while (holder.children.length) {
+      const c = holder.children.pop();
+      c.geometry && c.geometry.dispose();
+      holder.remove(c);
+    }
+    const wheel = (geo, mat, x = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.rotation.z = Math.PI/2; m.position.x = x;
+      m.castShadow = true; holder.add(m); return m;
+    };
+    if (style === 'blade') {
+      wheel(new THREE.CylinderGeometry(.034, .034, .013, 22), rubberMat, -.017);
+      wheel(new THREE.CylinderGeometry(.034, .034, .013, 22), rubberMat, .017);
+      wheel(new THREE.CylinderGeometry(.011, .011, .046, 12), accentMat, 0);
+    } else if (style === 'silent') {
+      wheel(new THREE.CylinderGeometry(.038, .038, .052, 24), rubberMat, 0);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.038, .0045, 8, 28), accentMat);
+      ring.rotation.y = Math.PI/2; ring.castShadow = true; holder.add(ring);
+    } else { /* nylon */
+      wheel(new THREE.CylinderGeometry(.036, .036, .05, 20), rubberMat, 0);
+      const side = new THREE.Mesh(new THREE.TorusGeometry(.023, .0035, 8, 24), accentMat);
+      side.rotation.y = Math.PI/2; side.position.x = .027; side.castShadow = true; holder.add(side);
+    }
+  });
+}
+buildCasters('nylon');
+
+/* ---- upper assembly (rocks when glide mechanism selected) ---- */
+const upper = new THREE.Group();
+upper.position.y = .40;
+chair.add(upper);
+
+/* mechanism variants */
+const mechFixed = new THREE.Group(); upper.add(mechFixed);
+addMesh(pad(.3, .3, .05, .04), gearMat, mechFixed, [0, -.04, 0], [Math.PI/2, 0, 0]);
+
+const mechGlide = new THREE.Group(); upper.add(mechGlide);
+addMesh(pad(.32, .32, .085, .04), gearMat, mechGlide, [0, -.035, 0], [Math.PI/2, 0, 0]);
+addMesh(new THREE.CylinderGeometry(.02, .02, .07, 14), steelMat, mechGlide, [-.1, -.04, .1], [.35, 0, 0]);
+addMesh(new THREE.CylinderGeometry(.02, .02, .07, 14), steelMat, mechGlide, [.1, -.04, .1], [.35, 0, 0]);
+const knob = addMesh(new THREE.CylinderGeometry(.024, .024, .05, 16), gearMat, mechGlide, [0, -.05, .17], [Math.PI/2, 0, 0]);
+knob.scale.set(1, 1, .7);
+const lever = addMesh(new THREE.CylinderGeometry(.008, .008, .12, 10), steelMat, upper, [.19, -.035, .1], [0, 0, Math.PI/2]);
+lever.rotation.y = .5;
+addMesh(new THREE.SphereGeometry(.016, 12, 10), rubberMat, upper, [.245, -.035, .13]);
+
+/* seat */
+addMesh(pad(.55, .52, .15, .13, .05), upholsteryMat, upper, [0, .07, .01], [Math.PI/2 + .05, 0, 0]);
+const roll = addMesh(new THREE.CylinderGeometry(.07, .07, .46, 20), upholsteryMat, upper, [0, .045, .255], [0, 0, Math.PI/2]);
+roll.scale.set(1, 1, .8);
+
+/* backrest */
+const backGroup = new THREE.Group();
+backGroup.position.set(0, .13, -.21);
+backGroup.rotation.x = -.14;
+upper.add(backGroup);
+
+const BH = .74;
+const backGeo = pad(.52, BH, .14, .1, .04);
+{
+  const p = backGeo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    const t = THREE.MathUtils.clamp((y + BH/2) / BH, 0, 1);
+    p.setZ(i, p.getZ(i) + .05 * Math.sin(t * Math.PI) - .12 * t * t);
+    p.setX(i, p.getX(i) * (1 - .18 * t * t));
+  }
+  backGeo.computeVertexNormals();
+}
+addMesh(backGeo, upholsteryMat, backGroup, [0, BH/2, 0]);
+[-1, 1].forEach(s => {
+  const wing = addMesh(pad(.11, .5, .1, .05, .03), upholsteryMat, backGroup,
+    [s * .245, .3, .045], [0, -s * .5, s * .06]);
+  wing.scale.z = .9;
+});
+
+/* piping */
+function frontZ(t) { return .05 * Math.sin(t * Math.PI) - .12 * t * t + .085; }
+function pipe(points, r = .0042) {
+  const curve = new THREE.CatmullRomCurve3(points);
+  return new THREE.TubeGeometry(curve, 48, r, 8, false);
+}
+[-1, 1].forEach(s => {
+  const pts = [];
+  for (let i = 0; i <= 10; i++) {
+    const t = .06 + i / 10 * .84;
+    const y = t * BH;
+    const x = s * (.145 - .05 * t * t) * (1 + .12 * Math.sin(t * Math.PI));
+    pts.push(new THREE.Vector3(x, y, frontZ(t) - .015));
+  }
+  addMesh(pipe(pts), stitchMat, backGroup);
+});
+{
+  const pts = [];
+  for (let i = 0; i <= 12; i++) {
+    const x = -0.21 + i / 12 * 0.42;
+    pts.push(new THREE.Vector3(x, .115, .23 - Math.abs(x) * .12));
+  }
+  addMesh(pipe(pts, .0038), stitchMat, upper);
+}
+
+/* ---- headrest system ---- */
+const HEAD_PRESETS = {
+  magnetic: { scale: [1.18, .58, .50], pos: [0, BH - .050, .052], motifZ: .118, motifY: BH - .045 },
+  grand:    { scale: [1.48, .70, .56], pos: [0, BH - .030, .058], motifZ: .136, motifY: BH - .022 },
+  compact:  { scale: [0.92, .46, .42], pos: [0, BH - .015, .040], motifZ: .096, motifY: BH - .012 }
+};
+const pillow = addMesh(new THREE.SphereGeometry(.155, 36, 26), pillowMat, backGroup, HEAD_PRESETS.magnetic.pos);
+pillow.scale.set(...HEAD_PRESETS.magnetic.scale);
+/* magnet studs (visible on magnetic type) */
+const magnets = new THREE.Group(); backGroup.add(magnets);
+[-1, 1].forEach(s => addMesh(new THREE.CylinderGeometry(.009, .009, .006, 12), steelMat, magnets,
+  [s * .09, BH - .05, .095], [Math.PI/2, 0, 0]));
+/* motifs */
+const motifGroup = new THREE.Group(); backGroup.add(motifGroup);
+const roundel = addMesh(new THREE.CircleGeometry(.02, 24), stitchMat, motifGroup, [0, 0, .002]);
+const logoRing = addMesh(new THREE.TorusGeometry(.028, .0018, 8, 32), stitchMat, motifGroup, [0, 0, .0015]);
+const embPlane = new THREE.Mesh(new THREE.PlaneGeometry(.15, .0375),
+  new THREE.MeshBasicMaterial({ map: embTex, transparent: true, depthWrite: false }));
+embPlane.position.set(0, 0, .002);
+motifGroup.add(embPlane);
+motifGroup.rotation.x = -.12;
+function placeMotif(preset) {
+  motifGroup.position.set(0, preset.motifY, preset.motifZ);
+}
+placeMotif(HEAD_PRESETS.magnetic);
+
+/* ---- lumbar system ---- */
+const spineGroup = new THREE.Group(); backGroup.add(spineGroup);
+const spineGeo = pad(.11, .56, .018, .05, .006);
+{
+  const p = spineGeo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    const t = THREE.MathUtils.clamp((y + .28) / .56, 0, 1);
+    p.setZ(i, p.getZ(i) - .05 * Math.sin(t * Math.PI) - .1 * t * t);
+  }
+  spineGeo.computeVertexNormals();
+}
+addMesh(spineGeo, spineMat, spineGroup, [0, .36, -.098]);
+const dotTex = makeTex(128, (g, s) => {
+  g.clearRect(0, 0, s, s);
+  g.fillStyle = 'rgba(10,10,12,.9)';
+  for (let y = 8; y < s; y += 16) for (let x = 8; x < s; x += 16) {
+    g.beginPath(); g.arc(x, y, 3.4, 0, 7); g.fill();
+  }
+}, 1);
+const dots = new THREE.Mesh(new THREE.PlaneGeometry(.085, .5),
+  new THREE.MeshBasicMaterial({ map: dotTex, transparent: true, depthWrite: false }));
+dots.position.set(0, .36, -.112); dots.rotation.y = Math.PI;
+{
+  const p = dots.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    const t = THREE.MathUtils.clamp((y + .25) / .5, 0, 1);
+    p.setZ(i, .05 * Math.sin(t * Math.PI) + .1 * t * t);
+  }
+}
+spineGroup.add(dots);
+const lumbarPillow = addMesh(new THREE.SphereGeometry(.13, 30, 22), pillowMat, backGroup, [0, .24, .1]);
+lumbarPillow.scale.set(1.35, .52, .42);
+const lumbarSeam = addMesh(new THREE.TorusGeometry(.132, .0034, 8, 40), stitchMat, backGroup, [0, .24, .1]);
+lumbarSeam.scale.set(1.35, .52, 1);
+
+/* ---- armrest architectures ---- */
+const armVariants = { d4: [], d3: [], linked: [] };
+[-1, 1].forEach(s => {
+  /* 4D: post + adjuster block + wide pad */
+  const g4 = new THREE.Group(); g4.position.set(s * .315, .07, .03); upper.add(g4);
+  addMesh(pad(.05, .3, .075, .02, .01), gearMat, g4, [0, .07, 0]);
+  addMesh(pad(.07, .07, .09, .015, .008), gearMat, g4, [0, .2, .005]);
+  addMesh(pad(.1, .27, .05, .045, .016), upholsteryMat, g4, [0, .245, .01], [Math.PI/2, 0, 0]);
+  const b4 = addMesh(pad(.05, .16, .06, .02, .01), gearMat, g4, [0, -.06, -.03]);
+  b4.rotation.x = .8;
+  armVariants.d4.push(g4);
+
+  /* 3D: slimmer cylinder post + pad */
+  const g3 = new THREE.Group(); g3.position.set(s * .315, .07, .03); upper.add(g3);
+  addMesh(new THREE.CylinderGeometry(.02, .024, .26, 16), gearMat, g3, [0, .095, 0]);
+  addMesh(pad(.095, .26, .045, .04, .014), upholsteryMat, g3, [0, .24, .01], [Math.PI/2, 0, 0]);
+  const b3 = addMesh(pad(.05, .14, .05, .02, .01), gearMat, g3, [0, -.05, -.03]);
+  b3.rotation.x = .8;
+  armVariants.d3.push(g3);
+
+  /* Synchro: mounted on the backrest, recline together */
+  const gl = new THREE.Group(); gl.position.set(s * .29, .28, .1); backGroup.add(gl);
+  const strut = addMesh(pad(.045, .26, .06, .02, .01), gearMat, gl, [0, .02, .06]);
+  strut.rotation.x = .5;
+  addMesh(pad(.095, .27, .045, .04, .014), upholsteryMat, gl, [0, .13, .17], [Math.PI/2 - .14, 0, 0]);
+  armVariants.linked.push(gl);
+});
+
+/* ---- floor + pool ---- */
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(7, 48),
+  new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: .32, metalness: .25, envMapIntensity: .55 })
+);
+floor.rotation.x = -Math.PI/2; floor.receiveShadow = true;
+scene.add(floor);
+const poolTex = makeTex(256, (g, s) => {
+  const r = g.createRadialGradient(s/2, s/2, 0, s/2, s/2, s/2);
+  r.addColorStop(0, 'rgba(201,164,92,.32)');
+  r.addColorStop(.45, 'rgba(201,164,92,.07)');
+  r.addColorStop(1, 'rgba(201,164,92,0)');
+  g.fillStyle = r; g.fillRect(0, 0, s, s);
+}, 1);
+const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4),
+  new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+pool.rotation.x = -Math.PI/2; pool.position.y = .002;
+scene.add(pool);
+
+/* ---- lighting ---- */
+const keyL = new THREE.SpotLight(0xfff2de, 90, 0, .55, 1, 1.6);
+keyL.position.set(2.4, 3.4, 2.6);
+keyL.castShadow = true;
+keyL.shadow.mapSize.set(1024, 1024);
+keyL.shadow.bias = -.0004;
+scene.add(keyL);
+const rim = new THREE.DirectionalLight(0xd8b26a, 1.35);
+rim.position.set(-2.6, 1.8, -2.2);
+scene.add(rim);
+scene.add(new THREE.HemisphereLight(0x2a2a30, 0x08080a, .85));
+
+/* ---------------------------------------------------------------
+   6. Camera rig (chair sits left of the panel on desktop)
+---------------------------------------------------------------- */
+const OFF = () => isDesktop() ? .30 : 0;
+const rig = {
+  theta: .55, phi: 1.28, radius: reducedMotion ? 2.6 : 3.4,
+  gTheta: .55, gPhi: 1.28, gRadius: 2.6,
+  target: new THREE.Vector3(OFF(), .62, 0),
+  gTarget: new THREE.Vector3(OFF(), .62, 0),
+  idle: 0
+};
+const VIEWS = {
+  hero:   { theta: .55,  phi: 1.28, radius: 2.6,  target: [0, .62, 0] },
+  head:   { theta: .35,  phi: 1.18, radius: 1.15, target: [0, 1.06, 0] },
+  lumbar: { theta: 2.55, phi: 1.30, radius: 1.5,  target: [0, .92, -.1] },
+  arm:    { theta: .95,  phi: 1.20, radius: 1.15, target: [.28, .68, .05] },
+  mech:   { theta: .85,  phi: 1.38, radius: 1.25, target: [0, .40, .05] },
+  base:   { theta: .35,  phi: 1.42, radius: 1.55, target: [0, .16, 0] }
+};
+function setView(name) {
+  const v = VIEWS[name]; if (!v) return;
+  rig.gTheta = v.theta; rig.gPhi = v.phi; rig.gRadius = v.radius;
+  rig.gTarget.set(v.target[0] + OFF(), v.target[1], v.target[2]);
+  rig.idle = 0;
+}
+let dragging = false, px = 0, py = 0;
+canvas.addEventListener('pointerdown', e => {
+  dragging = true; px = e.clientX; py = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const dx = e.clientX - px, dy = e.clientY - py;
+  px = e.clientX; py = e.clientY;
+  rig.gTheta -= dx * .006;
+  rig.gPhi = THREE.MathUtils.clamp(rig.gPhi - dy * .004, .9, 1.52);
+  rig.idle = 0; hideHint();
+});
+addEventListener('pointerup', () => dragging = false);
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  rig.gRadius = THREE.MathUtils.clamp(rig.gRadius + e.deltaY * .0016, 1.0, 3.8);
+  rig.idle = 0; hideHint();
+}, { passive: false });
+let hintHidden = false;
+function hideHint() {
+  if (hintHidden) return; hintHidden = true;
+  document.getElementById('hint').style.opacity = 0;
+}
+setTimeout(hideHint, 9000);
+
+/* ---------------------------------------------------------------
+   7. THE BUILD SHEET — every configurable part
+---------------------------------------------------------------- */
+const SH = window.ACE_SHOPIFY || {};
+const CUR = SH.currencySymbol || '$';
+const BASE_PRICE = SH.basePrice || 649;
+
+const PARTS = {
+  material: { label: 'Material', options: {
+    nappa: { label: 'Nappa Aniline', price: 130, code: 'NAP' },
+    pu:    { label: 'SoftTouch PU',  price: 0,   code: 'SOF' },
+    weave: { label: 'Aero Weave',    price: 60,  code: 'AER' }
+  }},
+  bodyColor: { label: 'Body colour', swatch: true, options: {
+    obsidian: { label: 'Obsidian', price: 0,  code: 'OBS', hex: 0x131316, cls: 'sw-obsidian' },
+    slate:    { label: 'Slate',    price: 0,  code: 'SLA', hex: 0x40444b, cls: 'sw-slate' },
+    ivory:    { label: 'Ivory',    price: 40, code: 'IVO', hex: 0xcbc3b0, cls: 'sw-ivory' },
+    oxblood:  { label: 'Oxblood',  price: 40, code: 'OXB', hex: 0x54262c, cls: 'sw-oxblood' },
+    forest:   { label: 'Forest',   price: 40, code: 'FOR', hex: 0x23392e, cls: 'sw-forest' }
+  }},
+  stitch: { label: 'Stitch & piping', swatch: true, options: {
+    gold:    { label: 'Champagne',    price: 0, code: 'CHA', hex: 0xC9A45C, cls: 'sw-gold' },
+    crimson: { label: 'Crimson',      price: 0, code: 'CRI', hex: 0x8E2A35, cls: 'sw-crimson' },
+    glacier: { label: 'Glacier',      price: 0, code: 'GLA', hex: 0x9FB4C7, cls: 'sw-glacier' },
+    mono:    { label: 'Tone-on-tone', price: 0, code: 'MON', hex: 0x2a2a2e, cls: 'sw-mono' }
+  }},
+  headrest: { label: 'Headrest', options: {
+    magnetic: { label: 'Magnetic pillow', price: 0,  code: 'MAG' },
+    grand:    { label: 'Grand touring',   price: 40, code: 'GRA' },
+    compact:  { label: 'Compact',         price: 0,  code: 'CMP' }
+  }},
+  motif: { label: 'Headrest motif', options: {
+    shield: { label: 'Shield roundel', price: 0,  code: 'SHD' },
+    quilt:  { label: 'Diamond quilt',  price: 25, code: 'QLT' },
+    custom: { label: 'Embroidered mark', price: 35, code: 'EMB' }
+  }},
+  lumbar: { label: 'Lumbar', options: {
+    spine:  { label: 'Adaptive spine',  price: 0,  code: 'ASP' },
+    pillow: { label: 'Magnetic pillow', price: 35, code: 'LPI' },
+    firm:   { label: 'Sculpted firm',   price: 0,  code: 'FIR' }
+  }},
+  armrest: { label: 'Armrests', options: {
+    d3:     { label: '3D forged',     price: 0,  code: 'A3D' },
+    d4:     { label: '4D forged',     price: 50, code: 'A4D' },
+    linked: { label: 'Synchro-recline', price: 30, code: 'SYN' }
+  }},
+  mech: { label: 'Mechanism', options: {
+    fixed: { label: 'Fixed plate',      price: 0,  code: 'FIX' },
+    glide: { label: 'Multi-tilt glide', price: 80, code: 'GLD' }
+  }},
+  base: { label: 'Base', options: {
+    matte:  { label: 'Forged Matte',  price: 0,  code: 'MAT' },
+    alloy:  { label: 'Brushed Alloy', price: 50, code: 'ALL' },
+    carbon: { label: 'Gloss Carbon',  price: 90, code: 'CAR' }
+  }},
+  casterStyle: { label: 'Casters', options: {
+    nylon:  { label: 'Forged nylon', price: 0,  code: 'NYL' },
+    silent: { label: 'Silent PU',    price: 25, code: 'SIL' },
+    blade:  { label: 'Rollerblade',  price: 45, code: 'BLD' }
+  }},
+  casterAccent: { label: 'Caster accent', swatch: true, options: {
+    shadow:   { label: 'Shadow',    price: 0, code: 'SHA', hex: 0x111114, cls: 'sw-shadow' },
+    gold:     { label: 'Champagne', price: 0, code: 'CHA', hex: 0xC9A45C, cls: 'sw-gold' },
+    crimson:  { label: 'Crimson',   price: 0, code: 'CRI', hex: 0x8E2A35, cls: 'sw-crimson' },
+    glacier:  { label: 'Glacier',   price: 0, code: 'GLA', hex: 0x9FB4C7, cls: 'sw-glacier' }
+  }}
+};
+
+const SECTIONS = [
+  { id: 'upholstery', title: 'Upholstery', camera: 'hero',   parts: ['material', 'bodyColor', 'stitch'] },
+  { id: 'headrest',   title: 'Headrest',   camera: 'head',   parts: ['headrest', 'motif'] },
+  { id: 'lumbar',     title: 'Lumbar',     camera: 'lumbar', parts: ['lumbar'] },
+  { id: 'armrests',   title: 'Armrests',   camera: 'arm',    parts: ['armrest'] },
+  { id: 'mechanism',  title: 'Mechanism',  camera: 'mech',   parts: ['mech'] },
+  { id: 'gear',       title: 'Running gear', camera: 'base', parts: ['base', 'casterStyle', 'casterAccent'] }
+];
+
+const state = {
+  material: 'nappa', bodyColor: 'obsidian', stitch: 'gold',
+  headrest: 'magnetic', motif: 'shield', lumbar: 'spine',
+  armrest: 'd4', mech: 'glide', base: 'matte',
+  casterStyle: 'nylon', casterAccent: 'shadow',
+  embroidery: ''
+};
+
+/* ---------------------------------------------------------------
+   8. Appliers — 3D reactions per part
+---------------------------------------------------------------- */
+const MATERIAL_PRESETS = {
+  nappa: { rough: .38, bump: leatherBump, bumpScale: .5,  clearcoat: .14, sheen: .3 },
+  pu:    { rough: .56, bump: puBump,      bumpScale: .45, clearcoat: .05, sheen: .12 },
+  weave: { rough: .92, bump: weaveBump,   bumpScale: .85, clearcoat: 0,   sheen: .5 }
+};
+function lerpMat(mat, from, to, k) {
+  mat.roughness = THREE.MathUtils.lerp(from.rough, to.rough, k);
+  mat.clearcoat = THREE.MathUtils.lerp(from.clearcoat, to.clearcoat, k);
+  mat.sheen     = THREE.MathUtils.lerp(from.sheen, to.sheen, k);
+  mat.bumpScale = THREE.MathUtils.lerp(from.bumpScale, to.bumpScale, k);
+}
+function snapMat(mat) {
+  return { rough: mat.roughness, clearcoat: mat.clearcoat, sheen: mat.sheen, bumpScale: mat.bumpScale };
+}
+const apply = {
+  material(kind) {
+    const t = MATERIAL_PRESETS[kind];
+    const fU = snapMat(upholsteryMat), fP = snapMat(pillowMat);
+    let swapped = false;
+    tween(700, k => {
+      lerpMat(upholsteryMat, fU, t, k);
+      lerpMat(pillowMat, fP, t, k);
+      if (k > .5 && !swapped) {
+        swapped = true;
+        upholsteryMat.bumpMap = t.bump; upholsteryMat.needsUpdate = true;
+        pillowMat.bumpMap = state.motif === 'quilt' ? quiltBump : t.bump;
+        pillowMat.needsUpdate = true;
+      }
+    });
+    lightSweep();
+  },
+  bodyColor(kind) {
+    const to = new THREE.Color(PARTS.bodyColor.options[kind].hex);
+    const f1 = upholsteryMat.color.clone(), f2 = pillowMat.color.clone();
+    tween(600, k => {
+      upholsteryMat.color.copy(f1).lerp(to, k);
+      pillowMat.color.copy(f2).lerp(to, k);
+    });
+    lightSweep();
+  },
+  stitch(kind) {
+    const to = new THREE.Color(PARTS.stitch.options[kind].hex);
+    const from = stitchMat.color.clone();
+    tween(500, k => stitchMat.color.copy(from).lerp(to, k));
+    lightSweep();
+  },
+  headrest(kind) {
+    const p = HEAD_PRESETS[kind];
+    const fs = pillow.scale.clone(), fp = pillow.position.clone();
+    tween(600, k => {
+      pillow.scale.lerpVectors(fs, new THREE.Vector3(...p.scale), k);
+      pillow.position.lerpVectors(fp, new THREE.Vector3(...p.pos), k);
+    });
+    placeMotif(p);
+    magnets.visible = kind === 'magnetic';
+    lightSweep();
+  },
+  motif(kind) {
+    roundel.visible = logoRing.visible = kind === 'shield';
+    embPlane.visible = kind === 'custom';
+    pillowMat.bumpMap = kind === 'quilt' ? quiltBump : MATERIAL_PRESETS[state.material].bump;
+    pillowMat.bumpScale = kind === 'quilt' ? 1.2 : MATERIAL_PRESETS[state.material].bumpScale;
+    pillowMat.needsUpdate = true;
+    if (kind === 'custom') drawEmbroidery(state.embroidery || 'ACE');
+    lightSweep();
+  },
+  lumbar(kind) {
+    spineGroup.visible = kind === 'spine';
+    lumbarPillow.visible = lumbarSeam.visible = kind === 'pillow';
+    lightSweep();
+  },
+  armrest(kind) {
+    Object.entries(armVariants).forEach(([k, arr]) => arr.forEach(g => g.visible = k === kind));
+    lightSweep();
+  },
+  mech(kind) {
+    mechFixed.visible = kind === 'fixed';
+    mechGlide.visible = kind === 'glide';
+    lightSweep();
+  },
+  base(kind) {
+    const presets = {
+      matte:  { color: 0x111114, rough: .5,  metal: .75, map: null, cc: 0 },
+      alloy:  { color: 0xb4b6bc, rough: .3,  metal: 1,   map: null, cc: 0 },
+      carbon: { color: 0xffffff, rough: .32, metal: .3,  map: carbonMap, cc: .7 }
+    };
+    const t = presets[kind];
+    const from = { color: gearMat.color.clone(), rough: gearMat.roughness, metal: gearMat.metalness, cc: gearMat.clearcoat || 0 };
+    const toColor = new THREE.Color(t.color);
+    let swapped = false;
+    tween(650, k => {
+      gearMat.color.copy(from.color).lerp(toColor, k);
+      gearMat.roughness = THREE.MathUtils.lerp(from.rough, t.rough, k);
+      gearMat.metalness = THREE.MathUtils.lerp(from.metal, t.metal, k);
+      gearMat.clearcoat = THREE.MathUtils.lerp(from.cc, t.cc, k);
+      if (k > .5 && !swapped) { swapped = true; gearMat.map = t.map; gearMat.needsUpdate = true; }
+    });
+    lightSweep();
+  },
+  casterStyle(kind) { buildCasters(kind); lightSweep(); },
+  casterAccent(kind) {
+    const to = new THREE.Color(PARTS.casterAccent.options[kind].hex);
+    const from = accentMat.color.clone();
+    tween(500, k => accentMat.color.copy(from).lerp(to, k));
+    lightSweep();
+  }
+};
+function lightSweep() {
+  if (reducedMotion) return;
+  tween(900, k => {
+    rim.intensity = 1.35 + Math.sin(k * Math.PI) * 2.4;
+    keyL.intensity = 90 + Math.sin(k * Math.PI) * 30;
+  });
+}
+/* initial visibility from default state */
+apply.armrest(state.armrest);
+apply.mech(state.mech);
+apply.lumbar(state.lumbar);
+apply.motif(state.motif);
+magnets.visible = true;
+
+/* ---------------------------------------------------------------
+   9. Shopify sync — live prices, availability, add-on lines
+---------------------------------------------------------------- */
+const shopify = { live: false, product: null };
+async function syncShopify() {
+  try {
+    const res = await fetch(`/products/${SH.productHandle}.js`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw 0;
+    shopify.product = await res.json();
+    shopify.live = true;
+  } catch {
+    shopify.live = false;
+    document.getElementById('demo-badge').hidden = false;
+  }
+  syncUI();
+}
+function mainVariant() {
+  if (!shopify.product) return null;
+  const pinned = SH.variantMap && SH.variantMap[state.material];
+  if (pinned) return shopify.product.variants.find(v => v.id === Number(pinned)) || null;
+  const label = PARTS.material.options[state.material].label.toLowerCase();
+  return shopify.product.variants.find(v => {
+    const opts = (v.options || [v.option1, v.option2, v.option3]).filter(Boolean).map(o => String(o).toLowerCase());
+    return opts.some(o => o.includes(label) || label.includes(o));
+  }) || shopify.product.variants[0] || null;
+}
+function optionDelta(part, key) { return PARTS[part].options[key].price || 0; }
+function totalPrice() {
+  let main;
+  const v = mainVariant();
+  if (v && typeof v.price === 'number') {
+    main = v.price / 100;   /* /product.js prices are cents */
+    /* if the material premium is baked into the variant, don't double count */
+    return main + Object.keys(PARTS).reduce((s, p) => p === 'material' ? s : s + optionDelta(p, state[p]), 0);
+  }
+  return BASE_PRICE + Object.keys(PARTS).reduce((s, p) => s + optionDelta(p, state[p]), 0);
+}
+function comparePrice() {
+  const v = mainVariant();
+  if (!(v && v.compare_at_price && v.compare_at_price > v.price)) return null;
+  return totalPrice() + (v.compare_at_price - v.price) / 100;
+}
+function isAvailable() {
+  const v = mainVariant();
+  return v ? v.available !== false : true;
+}
+function etaText() {
+  const [a, b] = SH.deliveryDays || [5, 9];
+  const fmt = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const d1 = new Date(); d1.setDate(d1.getDate() + a);
+  const d2 = new Date(); d2.setDate(d2.getDate() + b);
+  return `${fmt(d1)}–${fmt(d2)}`;
+}
+function buildCode() {
+  const seg = ['material', 'bodyColor', 'headrest', 'armrest', 'base']
+    .map(p => PARTS[p].options[state[p]].code);
+  return 'ACE-' + seg.join('-');
+}
+function specLines() {
+  const emb = state.motif === 'custom' && state.embroidery ? ` “${state.embroidery.toUpperCase()}”` : '';
+  return {
+    'Upholstery':      `${PARTS.material.options[state.material].label} — ${PARTS.bodyColor.options[state.bodyColor].label}`,
+    'Stitch & Piping': PARTS.stitch.options[state.stitch].label,
+    'Headrest':        `${PARTS.headrest.options[state.headrest].label} · ${PARTS.motif.options[state.motif].label}${emb}`,
+    'Lumbar':          PARTS.lumbar.options[state.lumbar].label,
+    'Armrests':        PARTS.armrest.options[state.armrest].label,
+    'Mechanism':       PARTS.mech.options[state.mech].label,
+    'Running Gear':    `${PARTS.base.options[state.base].label} · ${PARTS.casterStyle.options[state.casterStyle].label} (${PARTS.casterAccent.options[state.casterAccent].label})`
+  };
+}
+
+/* ---------------------------------------------------------------
+   10. Panel UI — rendered from PARTS/SECTIONS
+---------------------------------------------------------------- */
+const panelSections = document.getElementById('panel-sections');
+function chipHTML(part, key, opt) {
+  const priceTag = opt.price ? `<small>+${CUR}${opt.price}</small>` : '';
+  return `<button class="chip" data-part="${part}" data-k="${key}">${opt.label}${priceTag}</button>`;
+}
+function swatchHTML(part, key, opt) {
+  return `<button class="swatch ${opt.cls}" data-part="${part}" data-k="${key}" title="${opt.label}${opt.price ? ' +' + CUR + opt.price : ''}" aria-label="${opt.label}"></button>`;
+}
+function renderPanel() {
+  panelSections.innerHTML = SECTIONS.map((sec, i) => {
+    const groups = sec.parts.map(part => {
+      const def = PARTS[part];
+      const opts = Object.entries(def.options).map(([k, o]) =>
+        def.swatch ? swatchHTML(part, k, o) : chipHTML(part, k, o)).join('');
+      const extra = part === 'motif' ? `
+        <div class="emb-wrap" id="emb-wrap" hidden>
+          <input id="emb-input" maxlength="10" placeholder="YOUR MARK — MAX 10" value="${state.embroidery}">
+          <div class="emb-note">Stitched in your chosen thread, live on the headrest above.</div>
+        </div>` : '';
+      return `<div class="grp"><h4>${def.label}</h4><div class="row">${opts}</div>${extra}</div>`;
+    }).join('');
+    return `
+    <div class="sec" data-sec="${sec.id}" data-camera="${sec.camera}">
+      <button class="sec-head">
+        <span class="sec-idx">${String(i + 1).padStart(2, '0')}</span>
+        <span class="sec-title">${sec.title}</span>
+        <span class="sec-val" data-val="${sec.id}"></span>
+      </button>
+      <div class="sec-body">${groups}</div>
+    </div>`;
+  }).join('');
+}
+renderPanel();
+
+function sectionSummary(sec) {
+  return sec.parts.map(p => PARTS[p].options[state[p]].label.split(' ')[0]).join(' · ');
+}
+function markActive() {
+  document.querySelectorAll('#panel [data-part]').forEach(b =>
+    b.classList.toggle('active', state[b.dataset.part] === b.dataset.k));
+  SECTIONS.forEach(sec => {
+    const el = document.querySelector(`[data-val="${sec.id}"]`);
+    if (el) el.textContent = sectionSummary(sec);
+  });
+  const embWrap = document.getElementById('emb-wrap');
+  if (embWrap) embWrap.hidden = state.motif !== 'custom';
+}
+function openSection(id) {
+  document.querySelectorAll('#panel .sec').forEach(s => {
+    const open = s.dataset.sec === id;
+    s.classList.toggle('open', open);
+    if (open) setView(s.dataset.camera);
+  });
+}
+panelSections.addEventListener('click', e => {
+  const head = e.target.closest('.sec-head');
+  if (head) {
+    const sec = head.parentElement;
+    const wasOpen = sec.classList.contains('open');
+    document.querySelectorAll('#panel .sec').forEach(s => s.classList.remove('open'));
+    if (!wasOpen) { sec.classList.add('open'); setView(sec.dataset.camera); }
+    return;
+  }
+  const btn = e.target.closest('[data-part]');
+  if (!btn) return;
+  const { part, k } = btn.dataset;
+  if (state[part] === k) return;
+  state[part] = k;
+  apply[part] && apply[part](k);
+  markActive(); syncUI();
+});
+panelSections.addEventListener('input', e => {
+  if (e.target.id !== 'emb-input') return;
+  state.embroidery = e.target.value.replace(/[^\w\s\-\.]/g, '').slice(0, 10);
+  drawEmbroidery(state.embroidery || 'ACE');
+  syncUI(true);
+});
+openSection('upholstery');
+
+/* ---------------------------------------------------------------
+   11. Tally / receipt / hash / events
+---------------------------------------------------------------- */
+const priceEls = [document.getElementById('price-n'), document.getElementById('price-n2')];
+document.getElementById('cur').textContent = CUR;
+document.getElementById('cur2').textContent = CUR;
+let shownPrice = 0;
+const money = n => Math.round(n).toLocaleString('en-US');
+
+function renderReceipt(total) {
+  const rows = Object.entries(specLines()).map(([k, v]) => {
+    const partKeyByLabel = {
+      'Upholstery': ['material', 'bodyColor'], 'Stitch & Piping': ['stitch'],
+      'Headrest': ['headrest', 'motif'], 'Lumbar': ['lumbar'], 'Armrests': ['armrest'],
+      'Mechanism': ['mech'], 'Running Gear': ['base', 'casterStyle', 'casterAccent']
+    }[k] || [];
+    const delta = partKeyByLabel.reduce((s, p) => s + optionDelta(p, state[p]), 0);
+    return `<div class="r-row"><span class="r-k">${k}</span><span class="r-v">${v}</span><span class="r-p">${delta ? '+' + CUR + delta : 'included'}</span></div>`;
+  }).join('');
+  document.getElementById('receipt').innerHTML =
+    `<div class="r-row"><span class="r-k">Model</span><span class="r-v">Ace Series</span><span class="r-p">${CUR}${money(BASE_PRICE)}</span></div>` +
+    rows +
+    `<div class="r-row total"><span class="r-k">Total</span><span class="r-v">${buildCode()}</span><span class="r-p">${CUR}${money(total)}</span></div>`;
+}
+
+function syncUI(quiet) {
+  const to = totalPrice();
+  const from = shownPrice || to;
+  shownPrice = shownPrice || to;
+  tween(quiet ? 1 : 600, k => {
+    shownPrice = THREE.MathUtils.lerp(from, to, k);
+    priceEls.forEach(el => el.textContent = money(shownPrice));
+  });
+
+  const cmp = comparePrice();
+  const cmpEl = document.getElementById('compare-price');
+  cmpEl.hidden = !cmp;
+  if (cmp) cmpEl.textContent = CUR + money(cmp);
+
+  const avail = isAvailable();
+  document.querySelector('#avail-line .dot').className = 'dot ' + (avail ? 'ok' : 'out');
+  document.getElementById('avail-text').innerHTML = avail
+    ? `In stock — arrives <b>${etaText()}</b>` : 'This build is sold out';
+  document.querySelectorAll('#ace-root .reserve, #ace-root .cta-btn')
+    .forEach(b => b.toggleAttribute('disabled', !avail));
+
+  const code = buildCode();
+  document.getElementById('build-code').textContent = 'BUILD ' + code;
+  document.getElementById('sb-sub').textContent = Object.values(specLines()).slice(0, 3).join(' · ');
+  renderReceipt(to);
+
+  const h = Object.keys(PARTS).map(p => `${p}:${state[p]}`).join('|') +
+    (state.embroidery ? `|t:${encodeURIComponent(state.embroidery)}` : '');
+  history.replaceState(null, '', '#b=' + h);
+
+  try {
+    (window.dataLayer = window.dataLayer || []).push({ event: 'ace_configured', build: code, value: to });
+    if (window._learnq) window._learnq.push(['track', 'Configured Build', { Build: code, Value: to, Spec: specLines() }]);
+  } catch (e) {}
+}
+
+/* restore from shared link */
+(function restore() {
+  const m = location.hash.match(/#b=(.+)/);
+  if (!m) return;
+  decodeURIComponent(m[1]).split('|').forEach(pair => {
+    const [k, v] = pair.split(':');
+    if (k === 't') state.embroidery = decodeURIComponent(v || '').slice(0, 10);
+    else if (PARTS[k] && PARTS[k].options[v]) state[k] = v;
+  });
+  Object.keys(PARTS).forEach(p => apply[p] && apply[p](state[p]));
+  if (state.motif === 'custom') drawEmbroidery(state.embroidery || 'ACE');
+})();
+markActive();
+
+/* ---------------------------------------------------------------
+   12. Cart — main line + hidden add-on lines, bundled by _Build ID
+---------------------------------------------------------------- */
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._h);
+  toast._h = setTimeout(() => t.classList.remove('show'), 2800);
+}
+async function addToCart() {
+  const code = buildCode();
+  const buildId = code + '-' + Date.now().toString(36).toUpperCase().slice(-4);
+  const props = Object.assign({}, specLines(), {
+    '_Build ID': buildId,
+    '_Build Link': location.href,
+    '_Configured Via': 'Ace Atelier 3D'
+  });
+  if (!shopify.live) {
+    toast(`Preview — ${buildId} would be added to cart`);
+    console.log('[Ace Atelier] cart payload preview:', props);
+    return;
+  }
+  const v = mainVariant();
+  if (!v || v.available === false) { toast('This build is sold out'); return; }
+
+  const items = [{ id: v.id, quantity: 1, properties: props }];
+  /* hidden add-on lines for paid upgrades that have a mapped variant */
+  Object.keys(PARTS).forEach(part => {
+    if (part === 'material') return;
+    const key = `${part}:${state[part]}`;
+    const addonId = SH.addonVariants && SH.addonVariants[key];
+    if (addonId && optionDelta(part, state[part]) > 0) {
+      items.push({ id: Number(addonId), quantity: 1,
+        properties: { '_Build ID': buildId, '_Part': `${PARTS[part].label}: ${PARTS[part].options[state[part]].label}` } });
+    }
+  });
+
+  const btns = document.querySelectorAll('#ace-root .reserve, #ace-root .cta-btn');
+  btns.forEach(b => b.setAttribute('disabled', ''));
+  try {
+    const res = await fetch('/cart/add.js', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items })
+    });
+    if (!res.ok) throw new Error((await res.json()).description || 'Cart error');
+    try {
+      (window.dataLayer = window.dataLayer || []).push({ event: 'add_to_cart', build: buildId, value: totalPrice() });
+      if (window._learnq) window._learnq.push(['track', 'Added Configured Build', { Build: buildId, Value: totalPrice() }]);
+    } catch (e) {}
+    const mode = SH.afterAdd || 'cart';
+    if (mode === 'checkout') location.href = '/checkout';
+    else if (mode === 'drawer') {
+      document.documentElement.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true }));
+      toast(`${buildId} added to cart`);
+      btns.forEach(b => b.removeAttribute('disabled'));
+    } else location.href = '/cart';
+  } catch (err) {
+    toast(err.message || 'Could not add to cart');
+    btns.forEach(b => b.removeAttribute('disabled'));
+  }
+}
+['add-to-cart', 'add-to-cart-2', 'add-to-cart-3'].forEach(id =>
+  document.getElementById(id).addEventListener('click', addToCart));
+document.getElementById('share-build').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(location.href); toast('Build link copied'); }
+  catch { toast(location.href); }
+});
+
+/* ---------------------------------------------------------------
+   13. Sticky bar, reveals, entrance, loop
+---------------------------------------------------------------- */
+const stageEl = document.getElementById('stage');
+const stickyBar = document.getElementById('sticky-bar');
+new IntersectionObserver(([e]) => {
+  stickyBar.classList.toggle('show', !e.isIntersecting);
+  stickyBar.setAttribute('aria-hidden', e.isIntersecting);
+}, { threshold: .1 }).observe(stageEl);
+
+const io = new IntersectionObserver(entries => {
+  entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+}, { threshold: .15 });
+document.querySelectorAll('#ace-root .reveal').forEach(el => io.observe(el));
+
+if (!reducedMotion) {
+  chair.position.y = -.18;
+  chair.rotation.y = -.55;
+  tween(1700, k => {
+    chair.position.y = THREE.MathUtils.lerp(-.18, 0, k);
+    chair.rotation.y = THREE.MathUtils.lerp(-.55, 0, k);
+    rig.radius = THREE.MathUtils.lerp(3.4, 2.6, k);
+  }, { ease: easeO });
+}
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+let running = true, last = performance.now(), clock = 0;
+document.addEventListener('visibilitychange', () => {
+  running = !document.hidden;
+  if (running) { last = performance.now(); requestAnimationFrame(loop); }
+});
+function loop(now) {
+  if (!running) return;
+  const dt = Math.min((now - last) / 1000, .05);
+  last = now; clock += dt;
+  stepTweens(now);
+
+  /* glide mechanism: gentle idle rock */
+  if (!reducedMotion && state.mech === 'glide') {
+    upper.rotation.x = Math.sin(clock * .8) * .017;
+  } else if (Math.abs(upper.rotation.x) > .0005) {
+    upper.rotation.x *= .92;
+  }
+
+  rig.idle += dt;
+  if (!reducedMotion && rig.idle > 5 && !dragging) rig.gTheta += dt * .05;
+  const d = 1 - Math.pow(.0018, dt);
+  rig.theta  += (rig.gTheta  - rig.theta)  * d;
+  rig.phi    += (rig.gPhi    - rig.phi)    * d;
+  rig.radius += (rig.gRadius - rig.radius) * d;
+  rig.target.lerp(rig.gTarget, d);
+  camera.position.set(
+    rig.target.x + rig.radius * Math.sin(rig.phi) * Math.sin(rig.theta),
+    rig.target.y + rig.radius * Math.cos(rig.phi),
+    rig.target.z + rig.radius * Math.sin(rig.phi) * Math.cos(rig.theta)
+  );
+  camera.lookAt(rig.target);
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+syncShopify();
+syncUI(true);
+</script>
+</body>
+</html>
